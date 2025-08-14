@@ -1,0 +1,66 @@
+sequenceDiagram
+    actor User
+    
+    box Frontend Application
+        participant ClientUI as "Frontend Client (UI)"
+        participant WebServer as "Frontend Server (MCP Client 1)"
+    end
+
+    participant LLM as "LLM (Claude, GPT...)"
+
+    box MCP Service Layer
+        participant MCPServer as "MCP Orders Server"
+        participant OrdersAPI as "Orders API (Backend)"
+    end
+
+    box Another MCP Client
+        participant ClaudeApp as "Claude App (MCP Client 2)"
+    end
+
+    title Sơ Đồ Hoạt Động Chi Tiết của Model Context Protocol (MCP)
+
+    %% --- Luồng 1: Người dùng đặt hàng qua AI Assistant trên Website ---
+    
+    note over User, OrdersAPI: Kịch bản 1: Đặt hàng qua Website AI Assistant
+    
+    User->>ClientUI: "Đặt giúp tôi 2 cây đàn Motherboard"
+    ClientUI->>WebServer: Gửi yêu cầu chat
+    
+    WebServer->>LLM: Gửi prompt + danh sách công cụ (bao gồm các công cụ từ MCP)
+    note right of WebServer: WebServer biết rằng nó có thể kết nối đến một MCP Server để có thêm công cụ.
+
+    LLM-->>WebServer: Yêu cầu gọi công cụ: purchase(items: [...], customerName: '...')
+    note left of LLM: LLM suy luận cần dùng công cụ 'purchase' để hoàn thành yêu cầu.
+
+    WebServer->>MCPServer: **[Kết nối MCP]** Gửi yêu cầu thực thi công cụ 'purchase'
+    note over WebServer, MCPServer: Đây là bước quan trọng của MCP. WebServer (Client) giao tiếp với MCPServer qua một giao thức chuẩn (ví dụ: SSE).
+
+    MCPServer->>OrdersAPI: Gọi API nội bộ để tạo đơn hàng
+    OrdersAPI-->>MCPServer: Trả về kết quả (đơn hàng đã tạo)
+    
+    MCPServer-->>WebServer: **[Phản hồi MCP]** Trả về kết quả thực thi công cụ 'purchase'
+    
+    WebServer->>LLM: Gửi lại kết quả của công cụ cho LLM
+    LLM-->>WebServer: Tạo câu trả lời cuối cùng ("Đã đặt hàng thành công!")
+    
+    WebServer-->>ClientUI: Stream câu trả lời về giao diện
+    ClientUI-->>User: Hiển thị thông báo đặt hàng thành công
+
+    %% --- Luồng 2: Claude phân tích dữ liệu đơn hàng ---
+
+    par 
+        note over User, OrdersAPI: Kịch bản 2: Phân tích BI bằng Claude
+        
+        User->>ClaudeApp: "Phân tích và vẽ biểu đồ doanh thu theo tháng"
+        
+        ClaudeApp->>MCPServer: **[Kết nối MCP]** Gửi yêu cầu thực thi công cụ 'getOrders'
+        note over ClaudeApp, MCPServer: Claude cũng là một MCP Client, kết nối đến CÙNG MỘT MCP Server.
+
+        MCPServer->>OrdersAPI: Gọi API nội bộ để lấy tất cả đơn hàng
+        OrdersAPI-->>MCPServer: Trả về danh sách đơn hàng
+        
+        MCPServer-->>ClaudeApp: **[Phản hồi MCP]** Trả về kết quả (danh sách đơn hàng)
+        
+        ClaudeApp->>ClaudeApp: Tự phân tích dữ liệu và tạo biểu đồ
+        ClaudeApp-->>User: Hiển thị bảng phân tích và biểu đồ doanh thu
+    end
